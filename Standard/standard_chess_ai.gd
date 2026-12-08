@@ -88,11 +88,15 @@ func apply_move(board: Array, move: Dictionary):
 	var captured = board[dest.x][dest.y]
 	board[dest.x][dest.y] = board[origin.x][origin.y]
 	board[origin.x][origin.y] = 0
+	if control != null:
+		control.shift_castling_rook(board, origin, dest)
 	return captured
 
 func revert_move(board: Array, move: Dictionary, captured):
 	var origin = move.origin
 	var dest = move.destination
+	if control != null:
+		control.undo_castling_rook(board, origin, dest)
 	board[origin.x][origin.y] = board[dest.x][dest.y]
 	board[dest.x][dest.y] = captured
 

@@ -289,31 +289,19 @@ func set_move(var2: int, var1: int) -> void:
 				6:  # White king
 					if selected_piece.x == 0 and selected_piece.y == 4:
 						white_king = true
-						if var1 == 2:
+						if var1 == 2 or var1 == 6:
 							white_rook_left = true
 							white_rook_right = true
-							board[0][0] = 0
-							board[0][3] = 4
-						elif var1 == 6:
-							white_rook_left = true
-							white_rook_right = true
-							board[0][7] = 0
-							board[0][5] = 4
+							shift_castling_rook(board, selected_piece, Vector2(var2, var1))
 					white_king_pos = Vector2(var2, var1)
 
 				-6:  # Black king
 					if selected_piece.x == 7 and selected_piece.y == 4:
 						black_king = true
-						if var1 == 2:
+						if var1 == 2 or var1 == 6:
 							black_rook_left = true
 							black_rook_right = true
-							board[7][0] = 0
-							board[7][3] = -4
-						elif var1 == 6:
-							black_rook_left = true
-							black_rook_right = true
-							board[7][7] = 0
-							board[7][5] = -4
+							shift_castling_rook(board, selected_piece, Vector2(var2, var1))
 					black_king_pos = Vector2(var2, var1)
 
 			# Reset en passant if not just set this turn
@@ -615,8 +603,76 @@ func get_king_moves(piece_position: Vector2, for_white: bool) -> Array:
 
 				board[pos.x][pos.y] = old_dest
 				board[piece_position.x][piece_position.y] = old_orig
-	
+
+	_append_castling_moves(results, piece_position, for_white)
 	return results
+
+
+# Standard castling. The king starts on the e-file between the rooks; Chess960
+# positions that are not that arrangement keep the generator's back rank and do
+# not use this geometry. A square the king crosses is tested with the king
+# lifted, so his own square does not block a ray onto the destination.
+func _append_castling_moves(results: Array, piece_position: Vector2, for_white: bool) -> void:
+	var home_row = 0 if for_white else 7
+	if piece_position.x != home_row or piece_position.y != 4:
+		return
+	if (for_white and white_king) or (not for_white and black_king):
+		return
+	var rook_value = 4 if for_white else -4
+	var rook_right_moved = white_rook_right if for_white else black_rook_right
+	var rook_left_moved = white_rook_left if for_white else black_rook_left
+	if not rook_right_moved and board[home_row][7] == rook_value:
+		if is_empty(Vector2(home_row, 5)) and is_empty(Vector2(home_row, 6)):
+			if _castling_path_safe(piece_position, [Vector2(home_row, 4), Vector2(home_row, 5), Vector2(home_row, 6)], for_white):
+				results.append(Vector2(home_row, 6))
+	if not rook_left_moved and board[home_row][0] == rook_value:
+		if is_empty(Vector2(home_row, 1)) and is_empty(Vector2(home_row, 2)) and is_empty(Vector2(home_row, 3)):
+			if _castling_path_safe(piece_position, [Vector2(home_row, 4), Vector2(home_row, 3), Vector2(home_row, 2)], for_white):
+				results.append(Vector2(home_row, 2))
+
+
+func _castling_path_safe(king_pos: Vector2, squares: Array, for_white: bool) -> bool:
+	var previous = board[king_pos.x][king_pos.y]
+	board[king_pos.x][king_pos.y] = 0
+	var safe = true
+	for square in squares:
+		if is_in_check(square, for_white):
+			safe = false
+			break
+	board[king_pos.x][king_pos.y] = previous
+	return safe
+
+
+# Move the rook when the king travels two squares along the home rank.
+# Safe to call before or after the king itself has been written to dest.
+func shift_castling_rook(board_ref: Array, origin: Vector2, dest: Vector2) -> void:
+	var piece = board_ref[origin.x][origin.y]
+	if piece == 0:
+		piece = board_ref[dest.x][dest.y]
+	if abs(piece) != 6 or origin.x != dest.x:
+		return
+	if not is_equal_approx(absf(dest.y - origin.y), 2.0):
+		return
+	if dest.y > origin.y:
+		board_ref[origin.x][5] = board_ref[origin.x][7]
+		board_ref[origin.x][7] = 0
+	else:
+		board_ref[origin.x][3] = board_ref[origin.x][0]
+		board_ref[origin.x][0] = 0
+
+
+func undo_castling_rook(board_ref: Array, origin: Vector2, dest: Vector2) -> void:
+	var piece = board_ref[dest.x][dest.y]
+	if abs(piece) != 6 or origin.x != dest.x:
+		return
+	if not is_equal_approx(absf(dest.y - origin.y), 2.0):
+		return
+	if dest.y > origin.y:
+		board_ref[origin.x][7] = board_ref[origin.x][5]
+		board_ref[origin.x][5] = 0
+	else:
+		board_ref[origin.x][0] = board_ref[origin.x][3]
+		board_ref[origin.x][3] = 0
 
 
 func get_knight_moves(piece_position: Vector2, for_white: bool) -> Array:
@@ -966,13 +1022,22 @@ func get_moveable_areas_for_all_pieces(is_white: bool) -> Array:
 func make_ai_move():
 	var best_move = chess_ai.get_best_move(board, false)  
 	if best_move != null:
-		
-		board[best_move.destination.x][best_move.destination.y] = board[best_move.origin.x][best_move.origin.y]
-		board[best_move.origin.x][best_move.origin.y] = 0
+		var origin = best_move.origin
+		var dest = best_move.destination
+		var moved = board[origin.x][origin.y]
+		board[dest.x][dest.y] = moved
+		board[origin.x][origin.y] = 0
+		shift_castling_rook(board, origin, dest)
+		if moved == -6:
+			black_king_pos = dest
+			if origin.x == 7 and origin.y == 4 and (dest.y == 2 or dest.y == 6):
+				black_king = true
+				black_rook_left = true
+				black_rook_right = true
 
 		#AI Promotion
-		if board[best_move.destination.x][best_move.destination.y] == -1 and best_move.destination.x == 0:
-			board[best_move.destination.x][best_move.destination.y] = -5  
+		if board[dest.x][dest.y] == -1 and dest.x == 0:
+			board[dest.x][dest.y] = -5  
 	
 		if board[best_move.destination.x][best_move.destination.y] == 1 and best_move.destination.x == 7:
 			board[best_move.destination.x][best_move.destination.y] = 5 
