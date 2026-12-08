@@ -138,7 +138,7 @@ func get_best_move(board: Array, is_white: bool) -> Variant:
 	return best_move
 
 func minimax(board: Array, depth: int, alpha: float, beta: float, maximizing_is_white: bool) -> float:
-	if depth == 0 or control.is_game_over(board):
+	if depth == 0 or control.is_game_over(board, maximizing_is_white):
 		return evaluate_board(board)
 
 	var possible_moves = get_all_legal_moves(board, maximizing_is_white)

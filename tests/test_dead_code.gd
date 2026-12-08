@@ -6,6 +6,7 @@ func _initialize() -> void:
 	_test_legal_moves_use_the_board_argument(failures)
 	_test_stalemate_opens_the_draw_popup(failures)
 	_test_checkmate_keeps_the_checkmate_popup(failures)
+	_test_opponent_with_no_moves_does_not_end_the_game(failures)
 	_test_mode_flags_are_not_write_only(failures)
 	_test_pawn_attacks_diagonals_not_the_square_ahead(failures)
 	if failures.size() > 0:
@@ -55,6 +56,7 @@ func _test_is_game_over_reads_the_board_argument(failures: Array) -> void:
 	var playable = _playable_board()
 	var mate = _checkmate_board()
 	chess.board = playable
+	chess.white = false
 	var live_before = chess.board.duplicate(true)
 	var mate_over = chess.is_game_over(mate)
 	var playable_over = chess.is_game_over(playable)
@@ -156,6 +158,41 @@ func _test_checkmate_keeps_the_checkmate_popup(failures: Array) -> void:
 	chess.set_move(6, 4)
 	if probe.flags.size() != 1 or probe.flags[0] != false:
 		failures.append("checkmate opened the draw popup")
+	chess.free()
+
+
+func _test_opponent_with_no_moves_does_not_end_the_game(failures: Array) -> void:
+	var chess_script = load("res://Standard/Standard_Scenes/standard_chess.gd")
+	var chess = chess_script.new()
+	var probe = PopupProbe.new()
+	chess.ending_popup_instance = probe
+	# After White plays Kb1-a1 with White Pa2 and Black Kh8, Pa3, Nc3, White
+	# has no legal moves, but it is Black's turn and Black can play Kg8.
+	var board = _empty_board()
+	board[0][1] = 6
+	board[1][0] = 1
+	board[7][7] = -6
+	board[2][0] = -1
+	board[2][2] = -2
+	chess.board = board
+	chess.white = true
+	chess.white_king_pos = Vector2(0, 1)
+	chess.black_king_pos = Vector2(7, 7)
+	chess.selected_piece = Vector2(0, 1)
+	chess.moves = [Vector2(0, 0)]
+	chess.set_move(0, 0)
+	if chess.white:
+		failures.append("turn did not advance to black after Kb1-a1")
+	if not chess.is_stalemate(true):
+		failures.append("test setup expected white to have no legal moves after Kb1-a1")
+	if chess.is_game_over(chess.board):
+		failures.append("is_game_over ended the game when only the side that just moved had no legal moves")
+	if not chess.is_game_over(chess.board, true):
+		failures.append("is_game_over with white to move did not detect white stalemate")
+	if chess.is_game_over(chess.board, false):
+		failures.append("is_game_over with black to move ended the game while black had legal moves")
+	if probe.flags.size() != 0:
+		failures.append("game over popup opened when black still had legal moves")
 	chess.free()
 
 
