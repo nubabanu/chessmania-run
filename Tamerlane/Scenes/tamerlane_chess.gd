@@ -752,6 +752,14 @@ func is_in_check(king_pos: Vector2) -> bool:
 			if (white and board[pos.x][pos.y] == -6) or (not white and board[pos.x][pos.y] == 6):
 				return true
 
+	# Vizier (Wazir): one square orthogonally. Piece ids are 13 and -13.
+	var vizier_directions = [Vector2(0,1), Vector2(0,-1), Vector2(1,0), Vector2(-1,0)]
+	for dir in vizier_directions:
+		var pos = king_pos + dir
+		if is_valid_position(pos):
+			if (white and board[pos.x][pos.y] == -13) or (not white and board[pos.x][pos.y] == 13):
+				return true
+
 	# Rook/Queen lines
 	for dir in directions:
 		var pos = king_pos + dir
