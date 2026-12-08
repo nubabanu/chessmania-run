@@ -138,7 +138,7 @@ func get_best_move(board: Array, is_white: bool) -> Variant:
 	return best_move
 
 func minimax(board: Array, depth: int, alpha: float, beta: float, maximizing_is_white: bool) -> float:
-	if depth == 0 or control.is_game_over(board):
+	if depth == 0 or control.is_game_over(board, maximizing_is_white):
 		return evaluate_board(board)
 
 	var possible_moves = get_all_legal_moves(board, maximizing_is_white)
@@ -201,18 +201,24 @@ func evaluate_board(board: Array) -> float:
 
 
 func get_all_legal_moves(board: Array, is_white: bool) -> Array:
+	# Piece moves and is_in_check read the controller's board. Point them at
+	# this argument for the search, then put the on-screen board back. A copy
+	# must not be judged as the live position, and the live position must be
+	# the same array and the same pieces afterwards.
+	var live_board = control.board
+	control.board = board
 	var pseudo_moves = control.get_moveable_areas_for_all_pieces(is_white)
 	var legal_moves = []
 
 	for move in pseudo_moves:
 		var captured_piece = apply_move(board, move)
-		
-		# Check if we are in check after this move
+
 		if not control.is_in_check(control.find_king_position(is_white), is_white):
 			legal_moves.append(move)
-		
+
 		revert_move(board, move, captured_piece)
-	
+
+	control.board = live_board
 	return legal_moves
 	
 

@@ -3,6 +3,10 @@ extends SceneTree
 func _initialize() -> void:
 	var failures: Array = []
 	_test_is_game_over_reads_the_board_argument(failures)
+	_test_legal_moves_use_the_board_argument(failures)
+	_test_stalemate_opens_the_draw_popup(failures)
+	_test_checkmate_keeps_the_checkmate_popup(failures)
+	_test_opponent_with_no_moves_does_not_end_the_game(failures)
 	_test_mode_flags_are_not_write_only(failures)
 	_test_pawn_attacks_diagonals_not_the_square_ahead(failures)
 	if failures.size() > 0:
@@ -52,6 +56,7 @@ func _test_is_game_over_reads_the_board_argument(failures: Array) -> void:
 	var playable = _playable_board()
 	var mate = _checkmate_board()
 	chess.board = playable
+	chess.white = false
 	var live_before = chess.board.duplicate(true)
 	var mate_over = chess.is_game_over(mate)
 	var playable_over = chess.is_game_over(playable)
@@ -63,6 +68,131 @@ func _test_is_game_over_reads_the_board_argument(failures: Array) -> void:
 		failures.append("is_game_over gave the same answer for a mate and a playable board")
 	if chess.board != live_before:
 		failures.append("is_game_over replaced the live member board")
+	chess.free()
+
+
+func _has_piece_move(moves: Array, origin: Vector2, dest: Vector2) -> bool:
+	for move in moves:
+		var from = move.origin
+		var to = move.destination
+		if from.x == origin.x and from.y == origin.y and to.x == dest.x and to.y == dest.y:
+			return true
+	return false
+
+
+func _test_legal_moves_use_the_board_argument(failures: Array) -> void:
+	var chess_script = load("res://Standard/Standard_Scenes/standard_chess.gd")
+	var ai_script = load("res://Standard/standard_chess_ai.gd")
+	var chess = chess_script.new()
+	var ai = ai_script.new()
+	ai.set_control(chess)
+	# On-screen: the white rook on a1 can slide, and the king is not in check.
+	var live = _empty_board()
+	live[0][0] = 4
+	live[0][4] = 6
+	live[7][7] = -6
+	chess.board = live
+	# Copied: a black rook checks the white king down the e-file. There is no white rook.
+	var copied = _empty_board()
+	copied[0][4] = 6
+	copied[7][4] = -4
+	copied[7][0] = -6
+	var live_before = live.duplicate(true)
+	var copied_before = copied.duplicate(true)
+	var copied_moves = ai.get_all_legal_moves(copied, true)
+	if not is_same(chess.board, live):
+		failures.append("search left the controller pointing at the copied position")
+	if chess.board != live_before:
+		failures.append("search changed the on-screen board")
+	if copied != copied_before:
+		failures.append("search did not restore the copied position")
+	if _has_piece_move(copied_moves, Vector2(0, 0), Vector2(3, 0)):
+		failures.append("copied position was judged as the on-screen position, where the a1 rook can slide")
+	if _has_piece_move(copied_moves, Vector2(0, 4), Vector2(1, 4)):
+		failures.append("copied position was judged as the on-screen position, where the king is not in check")
+	if not _has_piece_move(copied_moves, Vector2(0, 4), Vector2(0, 3)):
+		failures.append("copied position did not allow the king to step off the checked file")
+	var screen_moves = ai.get_all_legal_moves(live, true)
+	if not _has_piece_move(screen_moves, Vector2(0, 0), Vector2(3, 0)):
+		failures.append("on-screen rook lost a legal slide after the copied search")
+	if chess.board != live_before:
+		failures.append("search on the on-screen board did not restore it")
+	ai.free()
+	chess.free()
+
+
+func _test_stalemate_opens_the_draw_popup(failures: Array) -> void:
+	var chess_script = load("res://Standard/Standard_Scenes/standard_chess.gd")
+	var chess = chess_script.new()
+	var probe = PopupProbe.new()
+	chess.ending_popup_instance = probe
+	# Queen on c6. Moving it to c7 covers a7, b7, and b8 and leaves the black king on a8 with no move.
+	var board = _empty_board()
+	board[0][4] = 6
+	board[5][2] = 5
+	board[7][0] = -6
+	chess.board = board
+	chess.white = true
+	chess.selected_piece = Vector2(5, 2)
+	chess.moves = [Vector2(6, 2)]
+	chess.set_move(6, 2)
+	if probe.flags.size() != 1 or probe.flags[0] != true:
+		failures.append("stalemate opened the checkmate popup")
+	chess.free()
+
+
+func _test_checkmate_keeps_the_checkmate_popup(failures: Array) -> void:
+	var chess_script = load("res://Standard/Standard_Scenes/standard_chess.gd")
+	var chess = chess_script.new()
+	var probe = PopupProbe.new()
+	chess.ending_popup_instance = probe
+	# Queen on a7. Moving it to e7, protected by the king on e6, mates the black king on e8.
+	var board = _empty_board()
+	board[5][4] = 6
+	board[6][0] = 5
+	board[7][4] = -6
+	chess.board = board
+	chess.white = true
+	chess.selected_piece = Vector2(6, 0)
+	chess.moves = [Vector2(6, 4)]
+	chess.set_move(6, 4)
+	if probe.flags.size() != 1 or probe.flags[0] != false:
+		failures.append("checkmate opened the draw popup")
+	chess.free()
+
+
+func _test_opponent_with_no_moves_does_not_end_the_game(failures: Array) -> void:
+	var chess_script = load("res://Standard/Standard_Scenes/standard_chess.gd")
+	var chess = chess_script.new()
+	var probe = PopupProbe.new()
+	chess.ending_popup_instance = probe
+	# After White plays Kb1-a1 with White Pa2 and Black Kh8, Pa3, Nc3, White
+	# has no legal moves, but it is Black's turn and Black can play Kg8.
+	var board = _empty_board()
+	board[0][1] = 6
+	board[1][0] = 1
+	board[7][7] = -6
+	board[2][0] = -1
+	board[2][2] = -2
+	chess.board = board
+	chess.white = true
+	chess.white_king_pos = Vector2(0, 1)
+	chess.black_king_pos = Vector2(7, 7)
+	chess.selected_piece = Vector2(0, 1)
+	chess.moves = [Vector2(0, 0)]
+	chess.set_move(0, 0)
+	if chess.white:
+		failures.append("turn did not advance to black after Kb1-a1")
+	if not chess.is_stalemate(true):
+		failures.append("test setup expected white to have no legal moves after Kb1-a1")
+	if chess.is_game_over(chess.board):
+		failures.append("is_game_over ended the game when only the side that just moved had no legal moves")
+	if not chess.is_game_over(chess.board, true):
+		failures.append("is_game_over with white to move did not detect white stalemate")
+	if chess.is_game_over(chess.board, false):
+		failures.append("is_game_over with black to move ended the game while black had legal moves")
+	if probe.flags.size() != 0:
+		failures.append("game over popup opened when black still had legal moves")
 	chess.free()
 
 
@@ -208,3 +338,9 @@ func _check_pawn_attack(war, color, row: int, col: int, failures: Array) -> void
 		failures.append(label + " pawn move list dropped a real diagonal capture")
 	if _has_square(moves, ahead_row, col + 1):
 		failures.append(label + " pawn move list captured an empty diagonal")
+
+
+class PopupProbe:
+	var flags: Array = []
+	func show_popup(_loser, is_draw: bool) -> void:
+		flags.append(is_draw)

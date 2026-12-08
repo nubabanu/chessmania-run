@@ -165,6 +165,8 @@ func is_mouse_out() -> bool:
 
 
 func display_board():
+	if pieces == null or turn == null:
+		return
 	# Clear old placeholders
 	for child in pieces.get_children():
 		child.queue_free()
@@ -222,6 +224,8 @@ func show_dots():
 
 
 func delete_dots():
+	if dots == null:
+		return
 	for child in dots.get_children():
 		child.queue_free()
 
@@ -326,15 +330,18 @@ func set_move(var2: int, var1: int) -> void:
 			selected_piece = Vector2(var2, var1)
 			show_options()
 			state = true
-		elif is_stalemate(true) or is_stalemate(false):
-			if (white and is_in_check(white_king_pos, true)) or (not white and is_in_check(black_king_pos, false)):
-				print("CHECKMATE")
-			else:
-				print("DRAW")
+		elif is_checkmate(white):
+			print("CHECKMATE")
+		elif is_stalemate(white):
+			print("DRAW")
 
-	# If the game is over, print a single game-over message
+	# Stalemate is a draw. Checkmate keeps the checkmate popup.
 	if game_over:
-		if white:
+		var draw = is_stalemate(white) and not is_checkmate(white)
+		if draw:
+			print("DRAW")
+			ending_popup_instance.show_popup(Global.Player.BLACK, true)
+		elif white:
 			print("Checkmate! Black wins.")
 			ending_popup_instance.show_popup(Global.Player.WHITE, false)
 		else:
@@ -381,7 +388,9 @@ func _on_button_pressed(button):
 	display_board()
 
 	if is_game_over(board):
-		if white:
+		if is_stalemate(white):
+			print("DRAW")
+		elif white:
 			print("Checkmate! Black wins.")
 		else:
 			print("Checkmate! White wins.")
@@ -389,7 +398,9 @@ func _on_button_pressed(button):
 		if GameSettings.is_single_player and not white:
 			make_ai_move()
 			if is_game_over(board):
-				if white:
+				if is_stalemate(white):
+					print("DRAW")
+				elif white:
 					print("Checkmate! Black wins.")
 				else:
 					print("Checkmate! White wins.")
@@ -1107,12 +1118,13 @@ func make_ai_move():
 
 
 
-func is_game_over(board: Array) -> bool:
+func is_game_over(board: Array, for_white: Variant = null) -> bool:
 	# Search passes the board it is simulating. Mate and stalemate read the
 	# member board, so judge this argument, then put the live board back.
+	var side_to_move: bool = white if for_white == null else bool(for_white)
 	var live_board = self.board
 	self.board = board
-	var over = is_checkmate(true) or is_checkmate(false) or is_stalemate(true) or is_stalemate(false)
+	var over = is_checkmate(side_to_move) or is_stalemate(side_to_move)
 	self.board = live_board
 	return over
 	
