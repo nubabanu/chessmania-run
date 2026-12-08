@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_test_giraffe_unblocked_and_blocked(chess, failures)
 	_test_white_tamerlane_pieces_check_black_king(chess, failures)
 	_test_all_tamerlane_pieces_match_capture_geometry(chess, failures)
+	_test_citadel_and_stalemate_and_ai(chess, failures)
 	chess.free()
 	if failures.size() > 0:
 		for failure in failures:
@@ -222,3 +223,21 @@ func _test_all_tamerlane_pieces_match_capture_geometry(chess, failures: Array) -
 						% [piece_code, str(attacker_pos), str(sq), str(in_check), str(can_capture)]
 					)
 					return
+
+
+func _test_citadel_and_stalemate_and_ai(chess, failures: Array) -> void:
+	_reset_position(chess, true, Vector2(8, 12), Vector2(8, 6))
+	if chess.citadel_winner() != 1:
+		failures.append("white king on (8, 12) did not win by citadel")
+	_reset_position(chess, false, Vector2(1, 6), Vector2(1, 0))
+	if chess.citadel_winner() != -1:
+		failures.append("black king on (1, 0) did not win by citadel")
+
+	_reset_position(chess, false, Vector2(1, 1), Vector2(4, 4))
+	chess.board[4][5] = 13
+	chess.white = false
+	var choice = chess.choose_ai_move()
+	if choice == null:
+		failures.append("black AI found no move")
+	elif choice["dest"] != Vector2(4, 5):
+		failures.append("black AI did not capture the vizier on (4, 5)")

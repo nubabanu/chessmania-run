@@ -75,13 +75,15 @@ func _ready():
 	add_child(ending_popup_instance)
 	back_button.pressed.connect(Global.on_back_pressed)
 	
-	# Connect AI toggle button
+	# The menu's single-player switch is the same opponent as this board's AI.
+	ai_enabled = GameSettings.is_single_player
 	ai_toggle_button = get_node_or_null("AIToggleButton")
 	if ai_toggle_button:
 		ai_toggle_button.toggled.connect(_on_ai_toggle_button_toggled)
+		ai_toggle_button.set_pressed_no_signal(ai_enabled)
 	else:
-		# Create AI toggle button if it doesn't exist in the scene
 		create_ai_toggle_button()
+		ai_toggle_button.set_pressed_no_signal(ai_enabled)
 	
 	create_piece("WKing", Global.Player.WHITE)
 	create_piece("BKing", Global.Player.BLACK)
@@ -132,18 +134,20 @@ func process_ai_turn():
 	if not ai_enabled or ai_is_thinking:
 		return
 		
+	if Global.turn != Global.Player.BLACK:
+		return
+	ai_is_thinking = true
 	if game_phase == GamePhase.PLACEMENT:
-		if Global.turn == Global.Player.BLACK:
-			ai_is_thinking = true
-			await get_tree().create_timer(0.5).timeout # Small delay to simulate thinking
+		while game_phase == GamePhase.PLACEMENT and black_pieces_placed < total_black_pieces and Global.turn == Global.Player.BLACK:
+			var placed_before := black_pieces_placed
+			await get_tree().create_timer(0.25).timeout
 			ai_make_placement()
-			ai_is_thinking = false
-	else: # Play phase
-		if Global.turn == Global.Player.BLACK:
-			ai_is_thinking = true
-			await get_tree().create_timer(1.0).timeout # Slightly longer delay for moves
-			ai_make_move()
-			ai_is_thinking = false
+			if black_pieces_placed == placed_before:
+				break
+	else:
+		await get_tree().create_timer(0.4).timeout
+		ai_make_move()
+	ai_is_thinking = false
 
 func ai_make_placement():
 	# If AI hasn't purchased pieces yet, do that first
