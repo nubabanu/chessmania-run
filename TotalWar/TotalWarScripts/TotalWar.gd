@@ -138,15 +138,18 @@ func process_ai_turn():
 		return
 	ai_is_thinking = true
 	if game_phase == GamePhase.PLACEMENT:
-		while game_phase == GamePhase.PLACEMENT and black_pieces_placed < total_black_pieces and Global.turn == Global.Player.BLACK:
+		while ai_enabled and game_phase == GamePhase.PLACEMENT and black_pieces_placed < total_black_pieces and Global.turn == Global.Player.BLACK:
 			var placed_before = black_pieces_placed
 			await get_tree().create_timer(0.25).timeout
+			if not ai_enabled or game_phase != GamePhase.PLACEMENT or Global.turn != Global.Player.BLACK:
+				break
 			ai_make_placement()
 			if black_pieces_placed == placed_before:
 				break
 	else:
 		await get_tree().create_timer(0.4).timeout
-		ai_make_move()
+		if ai_enabled and game_phase == GamePhase.PLAY and Global.turn == Global.Player.BLACK:
+			ai_make_move()
 	ai_is_thinking = false
 
 func ai_make_placement():
@@ -446,7 +449,7 @@ func ai_make_move():
 				handle_ai_castling(old_row, old_col, target_row, target_col)
 			
 			# Handle en passant
-			if piece_type == "Pawn" and abs(target_col - old_col) == 1 and get_occupant(target_row, target_col) == null:
+			if piece_type == "Pawn" and abs(target_col - old_col) == 1 and occupant == null:
 				var ep_row = old_row
 				var ep_col = target_col
 				var ep_occupant = get_occupant(ep_row, ep_col)

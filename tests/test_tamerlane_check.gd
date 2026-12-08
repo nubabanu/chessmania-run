@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_test_white_tamerlane_pieces_check_black_king(chess, failures)
 	_test_all_tamerlane_pieces_match_capture_geometry(chess, failures)
 	_test_citadel_and_stalemate_and_ai(chess, failures)
+	_test_ai_king_swap_and_endings(chess, failures)
 	chess.free()
 	if failures.size() > 0:
 		for failure in failures:
@@ -241,3 +242,91 @@ func _test_citadel_and_stalemate_and_ai(chess, failures: Array) -> void:
 		failures.append("black AI found no move")
 	elif choice["dest"] != Vector2(4, 5):
 		failures.append("black AI did not capture the vizier on (4, 5)")
+
+
+func _test_ai_king_swap_and_endings(chess, failures: Array) -> void:
+	# Black king at (9, 1) has no normal step; friendly pawn at (0, 10) cannot move.
+	# With black_king_switch_used == false, swapping with (0, 10) is Black's only legal move.
+	_reset_position(chess, false, Vector2(1, 1), Vector2(9, 1))
+	chess.black_king_switch_used = false
+	chess.game_over = false
+	chess.board[8][5] = 4
+	chess.board[5][2] = 4
+	chess.board[0][10] = -1
+	if chess.is_stalemate():
+		failures.append("black should not be in stalemate while king swap to (0, 10) is legal")
+	var swap_choice = chess.choose_ai_move()
+	if swap_choice == null:
+		failures.append("black AI stalled when king swap was its only legal move")
+	elif swap_choice["origin"] != Vector2(9, 1) or swap_choice["dest"] != Vector2(0, 10):
+		failures.append("black AI did not select the only legal king swap move")
+	else:
+		chess.make_ai_move()
+		if chess.board[0][10] != -6 or chess.board[9][1] != -1:
+			failures.append("king swap did not preserve both pieces on the board")
+		if chess.black_king_pos != Vector2(0, 10):
+			failures.append("king swap did not update black_king_pos")
+		if not chess.black_king_switch_used:
+			failures.append("king swap did not mark black_king_switch_used")
+		if not chess.white:
+			failures.append("black AI king swap did not advance turn to white")
+
+	# Opening Tamerlane's AI button must preserve an existing two-player setting.
+	var game_settings = get_root().get_node_or_null("GameSettings")
+	if game_settings == null:
+		failures.append("GameSettings autoload not found on SceneTree root")
+	else:
+		var prev_single_player = game_settings.is_single_player
+		game_settings.is_single_player = false
+		chess._add_ai_button()
+		if game_settings.is_single_player:
+			failures.append("_add_ai_button overwrote GameSettings.is_single_player")
+		game_settings.is_single_player = prev_single_player
+
+	# Surrounded king with no adjacent empty/enemy squares still gets valid swap moves.
+	_reset_position(chess, false, Vector2(1, 1), Vector2(9, 1))
+	chess.black_king_switch_used = false
+	chess.board[9][2] = -1
+	chess.board[8][1] = -1
+	chess.board[8][2] = -1
+	var surrounded_moves = chess.get_moves(Vector2(9, 1))
+	if not _has_square(surrounded_moves, Vector2(8, 2)):
+		failures.append("surrounded black king did not get legal swap move")
+	if chess.board[9][1] != -6:
+		failures.append("get_king_moves did not restore king square after swap generation")
+
+	# Citadel entry via set_move finishes the game for the winning side.
+	var citadel_probe = PopupProbe.new()
+	chess.ending_popup = citadel_probe
+	_reset_position(chess, true, Vector2(8, 11), Vector2(1, 6))
+	chess.game_over = false
+	chess.selected_piece = Vector2(8, 11)
+	chess.moves = chess.get_moves(chess.selected_piece)
+	chess.set_move(8, 12)
+	if not chess.game_over:
+		failures.append("white king entering black citadel did not set game_over")
+	if citadel_probe.calls.size() != 1 or citadel_probe.calls[0]["is_draw"] != false:
+		failures.append("white citadel win did not trigger winner popup")
+	chess.ending_popup = null
+
+	# Stalemate without check finishes as a draw popup and sets game_over.
+	var probe = PopupProbe.new()
+	chess.ending_popup = probe
+	_reset_position(chess, true, Vector2(1, 1), Vector2(9, 1))
+	chess.game_over = false
+	chess.board[8][5] = 4
+	chess.board[5][3] = 4
+	chess.selected_piece = Vector2(5, 3)
+	chess.moves = chess.get_moves(chess.selected_piece)
+	chess.set_move(5, 2)
+	if not chess.game_over:
+		failures.append("stalemate did not set game_over")
+	if probe.calls.size() != 1 or probe.calls[0]["is_draw"] != true:
+		failures.append("stalemate did not trigger draw popup")
+	chess.ending_popup = null
+
+
+class PopupProbe:
+	var calls: Array = []
+	func show_popup(loser, is_draw: bool) -> void:
+		calls.append({"loser": loser, "is_draw": is_draw})

@@ -91,6 +91,7 @@ func _ready():
 
 	display_board()
 	ending_popup = ending_popup_scene.instantiate()
+	ending_popup.top_level = true
 	add_child(ending_popup)
 
 	# Connect promotion‐button signals
@@ -109,12 +110,11 @@ func _add_ai_button() -> void:
 	add_child(layer)
 	var button := CheckButton.new()
 	button.text = "AI"
-	button.position = Vector2(16, 16)
+	button.position = Vector2(16, 56)
 	button.add_theme_font_size_override("font_size", 32)
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_color_override("font_pressed_color", Color(0.8, 0.8, 1))
-	GameSettings.is_single_player = true
-	button.set_pressed_no_signal(true)
+	button.set_pressed_no_signal(GameSettings.is_single_player)
 	button.toggled.connect(_on_ai_toggled)
 	layer.add_child(button)
 
@@ -151,6 +151,8 @@ func is_mouse_out():
 
 
 func display_board():
+	if pieces == null or turn == null:
+		return
 	# Clear existing child sprites
 	for child in pieces.get_children():
 		child.queue_free() 
@@ -226,6 +228,8 @@ func show_dots():
 
 
 func delete_dots():
+	if dots == null:
+		return
 	for child in dots.get_children():
 		child.queue_free()
 
@@ -239,16 +243,26 @@ func set_move(var2, var1):
 				fifty_move_rule = 0
 
 			var moving_piece = board[selected_piece.x][selected_piece.y]
-			# Place piece
+			var target_piece = board[var2][var1]
+			var is_king_swap = (
+				abs(moving_piece) == 6
+				and target_piece != 0
+				and sign(target_piece) == sign(moving_piece)
+			)
+			# Place piece (or swap king with a friendly piece once per side)
 			board[var2][var1] = moving_piece
-			board[selected_piece.x][selected_piece.y] = 0
+			board[selected_piece.x][selected_piece.y] = target_piece if is_king_swap else 0
 
 			# If it's the king, update king pos
 			if abs(moving_piece) == 6:
 				if moving_piece > 0:
 					white_king_pos = Vector2(var2, var1)
+					if is_king_swap:
+						white_king_switch_used = true
 				else:
 					black_king_pos = Vector2(var2, var1)
+					if is_king_swap:
+						black_king_switch_used = true
 
 			white = not white
 			threefold_position(board)
@@ -326,7 +340,7 @@ func choose_ai_move() -> Variant:
 				continue
 			var origin := Vector2(row, col)
 			for dest in get_moves(origin):
-				if board[dest.x][dest.y] < 0:
+				if board[dest.x][dest.y] < 0 and board[row][col] != -6:
 					continue
 				var score := _score_after_black_move(origin, dest)
 				if score < best_score:
@@ -339,11 +353,14 @@ func _score_after_black_move(origin: Vector2, dest: Vector2) -> int:
 	var moving: int = board[origin.x][origin.y]
 	var captured: int = board[dest.x][dest.y]
 	var saved_black_king: Vector2 = black_king_pos
+	var is_king_swap := moving == -6 and captured < 0
 	board[dest.x][dest.y] = moving
-	board[origin.x][origin.y] = 0
+	board[origin.x][origin.y] = captured if is_king_swap else 0
 	if moving == -6:
 		black_king_pos = dest
 	var score := _material_for_white()
+	if is_king_swap:
+		score += 10
 	board[origin.x][origin.y] = moving
 	board[dest.x][dest.y] = captured
 	black_king_pos = saved_black_king
@@ -596,17 +613,17 @@ func get_king_moves(piece_position: Vector2):
 				board[piece_position.x][piece_position.y] = old_val
 				board[pos.x][pos.y] = temp
 
+	# Restore the king before evaluating swap destinations
+	if white:
+		board[white_king_pos.x][white_king_pos.y] = old_val
+	else:
+		board[black_king_pos.x][black_king_pos.y] = old_val
+
 	# "King switch places once" rule:
 	if white and not white_king_switch_used:
 		_moves += get_king_swap_moves(piece_position, true)
 	elif not white and not black_king_switch_used:
 		_moves += get_king_swap_moves(piece_position, false)
-
-	# Restore the king
-	if white:
-		board[white_king_pos.x][white_king_pos.y] = old_val
-	else:
-		board[black_king_pos.x][black_king_pos.y] = old_val
 
 	return _moves
 
