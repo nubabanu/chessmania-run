@@ -7,7 +7,7 @@ extends Control
 @onready var black_piece_container = $BlackPieceContainer
 @onready var turn_label = $TurnLabel
 @onready var back_button = $BackButton
-@onready var ai_toggle_button = $AIToggleButton  # Add this button to your scene
+var ai_toggle_button = null
 
 var ending_popup_scene = preload("res://scenesMenu/EndingPopup.tscn")
 var ending_popup_instance
@@ -139,7 +139,7 @@ func process_ai_turn():
 	ai_is_thinking = true
 	if game_phase == GamePhase.PLACEMENT:
 		while game_phase == GamePhase.PLACEMENT and black_pieces_placed < total_black_pieces and Global.turn == Global.Player.BLACK:
-			var placed_before := black_pieces_placed
+			var placed_before = black_pieces_placed
 			await get_tree().create_timer(0.25).timeout
 			ai_make_placement()
 			if black_pieces_placed == placed_before:
