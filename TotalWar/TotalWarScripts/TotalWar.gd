@@ -1083,36 +1083,21 @@ func get_valid_moves_node_check(r:int, c:int, occupant:Dictionary) -> Array:
 		return get_king_moves_nocheck(r, c, occupant["color"])
 	return []
 
-# Pawn ignoring en passant in "attack check" logic
+# Squares a pawn attacks. The two diagonals are attacks, including a real
+# diagonal capture. The square ahead is only a move, so it is not an attack.
 func get_pawn_moves_nocheck(r: int, c: int, color) -> Array:
 	var moves = []
 
-	var direction = 0
-	if color == Global.Player.WHITE:
-		direction = -1
-	else:
+	var direction = -1
+	if color != Global.Player.WHITE:
 		direction = 1
-
-	var start_row = 0
-	if color == Global.Player.WHITE:
-		start_row = 6
-	else:
-		start_row = 1
 
 	var fr = r + direction
 	if fr >= 0 and fr < 8:
-		if board_state[fr][c] == null:
-			moves.append([fr, c])
-			if r == start_row:
-				var fr2 = r + 2 * direction
-				if board_state[fr2][c] == null:
-					moves.append([fr2, c])
 		for dc in [-1, 1]:
 			var cc = c + dc
 			if cc >= 0 and cc < 8:
-				var occupant_capture = board_state[fr][cc]
-				if occupant_capture != null and occupant_capture["color"] != color:
-					moves.append([fr, cc])
+				moves.append([fr, cc])
 
 	return moves
 

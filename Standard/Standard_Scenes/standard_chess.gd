@@ -1108,7 +1108,13 @@ func make_ai_move():
 
 
 func is_game_over(board: Array) -> bool:
-	return is_checkmate(true) or is_checkmate(false) or is_stalemate(true) or is_stalemate(false)
+	# Search passes the board it is simulating. Mate and stalemate read the
+	# member board, so judge this argument, then put the live board back.
+	var live_board = self.board
+	self.board = board
+	var over = is_checkmate(true) or is_checkmate(false) or is_stalemate(true) or is_stalemate(false)
+	self.board = live_board
+	return over
 	
 func is_checkmate(for_white: bool) -> bool:
 	if not is_in_check(find_king_position(for_white), for_white):

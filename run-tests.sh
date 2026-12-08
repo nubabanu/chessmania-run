@@ -10,3 +10,4 @@ root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 "$GODOT" --headless --import --path "$root" --quit
 "$GODOT" --headless --path "$root" -s res://tests/test_standard_castling.gd
 "$GODOT" --headless --path "$root" -s res://tests/test_tamerlane_check.gd
+"$GODOT" --headless --path "$root" -s res://tests/test_dead_code.gd

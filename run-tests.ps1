@@ -5,7 +5,7 @@ if (-not $env:GODOT) { throw 'Set GODOT to the Godot 4.4 console executable.' }
 $root = $PSScriptRoot
 & $env:GODOT --headless --import --path $root --quit
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-foreach ($script in @('res://tests/test_standard_castling.gd', 'res://tests/test_tamerlane_check.gd')) {
+foreach ($script in @('res://tests/test_standard_castling.gd', 'res://tests/test_tamerlane_check.gd', 'res://tests/test_dead_code.gd')) {
     & $env:GODOT --headless --path $root -s $script
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
