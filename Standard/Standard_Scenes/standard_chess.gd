@@ -121,6 +121,7 @@ func _ready():
 	# Update your known king positions
 	white_king_pos = find_king_position(true)
 	black_king_pos = find_king_position(false)
+	init_castling_rights_from_board()
 
 	display_board()
 
@@ -243,6 +244,8 @@ func set_move(var2: int, var1: int) -> void:
 				fifty_move_rule = 0
 
 			var piece_val = board[selected_piece.x][selected_piece.y]
+			var dest = Vector2(var2, var1)
+			var captured_val = board[var2][var1]
 
 			# Process special moves
 			match piece_val:
@@ -252,9 +255,9 @@ func set_move(var2: int, var1: int) -> void:
 						# Promotion
 						did_promote = true
 						promotion_side = white
-						promote(Vector2(var2, var1))  # do NOT toggle white yet
+						promote(dest)  # do NOT toggle white yet
 					if var2 == 3 and selected_piece.x == 1:
-						en_passant = Vector2(var2, var1)
+						en_passant = dest
 						just_now = true
 					elif en_passant != null:
 						if en_passant.y == var1 and selected_piece.y != var1 and en_passant.x == selected_piece.x:
@@ -266,43 +269,25 @@ func set_move(var2: int, var1: int) -> void:
 						# Promotion
 						did_promote = true
 						promotion_side = white  # (white == false if black was moving)
-						promote(Vector2(var2, var1))
+						promote(dest)
 					if var2 == 4 and selected_piece.x == 6:
-						en_passant = Vector2(var2, var1)
+						en_passant = dest
 						just_now = true
 					elif en_passant != null:
 						if en_passant.y == var1 and selected_piece.y != var1 and en_passant.x == selected_piece.x:
 							board[en_passant.x][en_passant.y] = 0
 
-				4:  # White rook
-					if selected_piece.x == 0 and selected_piece.y == 0:
-						white_rook_left = true
-					elif selected_piece.x == 0 and selected_piece.y == 7:
-						white_rook_right = true
-
-				-4:  # Black rook
-					if selected_piece.x == 7 and selected_piece.y == 0:
-						black_rook_left = true
-					elif selected_piece.x == 7 and selected_piece.y == 7:
-						black_rook_right = true
-
 				6:  # White king
-					if selected_piece.x == 0 and selected_piece.y == 4:
-						white_king = true
-						if var1 == 2 or var1 == 6:
-							white_rook_left = true
-							white_rook_right = true
-							shift_castling_rook(board, selected_piece, Vector2(var2, var1))
-					white_king_pos = Vector2(var2, var1)
+					if selected_piece.x == 0 and selected_piece.y == 4 and var2 == 0 and (var1 == 2 or var1 == 6):
+						shift_castling_rook(board, selected_piece, dest)
+					white_king_pos = dest
 
 				-6:  # Black king
-					if selected_piece.x == 7 and selected_piece.y == 4:
-						black_king = true
-						if var1 == 2 or var1 == 6:
-							black_rook_left = true
-							black_rook_right = true
-							shift_castling_rook(board, selected_piece, Vector2(var2, var1))
-					black_king_pos = Vector2(var2, var1)
+					if selected_piece.x == 7 and selected_piece.y == 4 and var2 == 7 and (var1 == 2 or var1 == 6):
+						shift_castling_rook(board, selected_piece, dest)
+					black_king_pos = dest
+
+			update_castling_rights(selected_piece, dest, piece_val, captured_val)
 
 			# Reset en passant if not just set this turn
 			if not just_now:
@@ -606,6 +591,76 @@ func get_king_moves(piece_position: Vector2, for_white: bool) -> Array:
 
 	_append_castling_moves(results, piece_position, for_white)
 	return results
+
+
+# Gate standard castling on the starting back-rank geometry: king on the e-file
+# with rooks on the a- and h-files. Nonstandard Chess960 starting rows disable
+# standard castling rights immediately so pieces moving onto those squares later
+# cannot gain castling.
+func init_castling_rights_from_board() -> void:
+	var white_standard = board[0][0] == 4 and board[0][4] == 6 and board[0][7] == 4
+	var black_standard = board[7][0] == -4 and board[7][4] == -6 and board[7][7] == -4
+	white_king = not white_standard
+	white_rook_left = not white_standard
+	white_rook_right = not white_standard
+	black_king = not black_standard
+	black_rook_left = not black_standard
+	black_rook_right = not black_standard
+
+
+func update_castling_rights(origin: Vector2, dest: Vector2, moved_piece: int, captured_piece: int) -> void:
+	match moved_piece:
+		6:
+			white_king = true
+			if origin.x == 0 and origin.y == 4 and dest.x == 0 and (dest.y == 2 or dest.y == 6):
+				white_rook_left = true
+				white_rook_right = true
+		-6:
+			black_king = true
+			if origin.x == 7 and origin.y == 4 and dest.x == 7 and (dest.y == 2 or dest.y == 6):
+				black_rook_left = true
+				black_rook_right = true
+		4:
+			if origin.x == 0 and origin.y == 0:
+				white_rook_left = true
+			elif origin.x == 0 and origin.y == 7:
+				white_rook_right = true
+		-4:
+			if origin.x == 7 and origin.y == 0:
+				black_rook_left = true
+			elif origin.x == 7 and origin.y == 7:
+				black_rook_right = true
+
+	if captured_piece == 4:
+		if dest.x == 0 and dest.y == 0:
+			white_rook_left = true
+		elif dest.x == 0 and dest.y == 7:
+			white_rook_right = true
+	elif captured_piece == -4:
+		if dest.x == 7 and dest.y == 0:
+			black_rook_left = true
+		elif dest.x == 7 and dest.y == 7:
+			black_rook_right = true
+
+
+func snapshot_castling_rights() -> Dictionary:
+	return {
+		"white_king": white_king,
+		"black_king": black_king,
+		"white_rook_left": white_rook_left,
+		"white_rook_right": white_rook_right,
+		"black_rook_left": black_rook_left,
+		"black_rook_right": black_rook_right,
+	}
+
+
+func restore_castling_rights(snapshot: Dictionary) -> void:
+	white_king = snapshot["white_king"]
+	black_king = snapshot["black_king"]
+	white_rook_left = snapshot["white_rook_left"]
+	white_rook_right = snapshot["white_rook_right"]
+	black_rook_left = snapshot["black_rook_left"]
+	black_rook_right = snapshot["black_rook_right"]
 
 
 # Standard castling. The king starts on the e-file between the rooks; Chess960
@@ -1025,15 +1080,15 @@ func make_ai_move():
 		var origin = best_move.origin
 		var dest = best_move.destination
 		var moved = board[origin.x][origin.y]
+		var captured = board[dest.x][dest.y]
 		board[dest.x][dest.y] = moved
 		board[origin.x][origin.y] = 0
 		shift_castling_rook(board, origin, dest)
+		update_castling_rights(origin, dest, moved, captured)
 		if moved == -6:
 			black_king_pos = dest
-			if origin.x == 7 and origin.y == 4 and (dest.y == 2 or dest.y == 6):
-				black_king = true
-				black_rook_left = true
-				black_rook_right = true
+		elif moved == 6:
+			white_king_pos = dest
 
 		#AI Promotion
 		if board[dest.x][dest.y] == -1 and dest.x == 0:
