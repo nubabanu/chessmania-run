@@ -165,6 +165,8 @@ func is_mouse_out() -> bool:
 
 
 func display_board():
+	if pieces == null or turn == null:
+		return
 	# Clear old placeholders
 	for child in pieces.get_children():
 		child.queue_free()
@@ -222,6 +224,8 @@ func show_dots():
 
 
 func delete_dots():
+	if dots == null:
+		return
 	for child in dots.get_children():
 		child.queue_free()
 
@@ -332,9 +336,13 @@ func set_move(var2: int, var1: int) -> void:
 			else:
 				print("DRAW")
 
-	# If the game is over, print a single game-over message
+	# Stalemate is a draw. Checkmate keeps the checkmate popup.
 	if game_over:
-		if white:
+		var draw = (is_stalemate(true) or is_stalemate(false)) and not (is_checkmate(true) or is_checkmate(false))
+		if draw:
+			print("DRAW")
+			ending_popup_instance.show_popup(Global.Player.BLACK, true)
+		elif white:
 			print("Checkmate! Black wins.")
 			ending_popup_instance.show_popup(Global.Player.WHITE, false)
 		else:
