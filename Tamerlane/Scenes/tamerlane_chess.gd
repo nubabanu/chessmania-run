@@ -100,6 +100,29 @@ func _ready():
 		button.pressed.connect(self._on_button_pressed.bind(button))
 	for button in black_buttons:
 		button.pressed.connect(self._on_button_pressed.bind(button))
+	_add_ai_button()
+
+
+func _add_ai_button() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	var button := CheckButton.new()
+	button.text = "AI"
+	button.position = Vector2(16, 16)
+	button.add_theme_font_size_override("font_size", 32)
+	button.add_theme_color_override("font_color", Color.WHITE)
+	button.add_theme_color_override("font_pressed_color", Color(0.8, 0.8, 1))
+	GameSettings.is_single_player = true
+	button.set_pressed_no_signal(true)
+	button.toggled.connect(_on_ai_toggled)
+	layer.add_child(button)
+
+
+func _on_ai_toggled(on: bool) -> void:
+	GameSettings.is_single_player = on
+	if on and not white and not game_over:
+		make_ai_move()
 
 
 func _input(event):
